@@ -1,0 +1,7 @@
+node_modules/
+.env
+*.log
+.tmp/
+LagrangeOneBot/**/bin/
+LagrangeOneBot/**/obj/
+LagrangeOneBot/*.zip
