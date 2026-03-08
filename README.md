@@ -34,6 +34,14 @@ cp .env.example .env
 node index.js
 ```
 
+## 热更新（开发用）
+
+改动代码后会自动重启。并且加了保底重启策略（反复崩就延迟重启）。
+
+```bash
+pnpm dev
+```
+
 ## 设计思路（简版）
 
 - OneBot HTTP 接收消息（/onebot/event）
