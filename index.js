@@ -212,17 +212,21 @@ async function handleOneBotEvent(oneBotEvent) {
     `[qq->gateway] userId=${oneBotEvent.user_id} text=${outgoingText}`
   )
 
-  // 固定前置提示：先发“思考中”，再发最终回复
-  sendOneBotReply(oneBotEvent.user_id, '收到，思考中 ⏳')
-    .then(() => {
-      pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: true })
-      console.log('[qq->qq] placeholder sent')
-    })
-    .catch((err) => {
-      console.log('[qq->qq] placeholder failed:', err.message)
-    })
+  const isLongText = outgoingText.length >= 120
+  const shouldPlaceholder = imageUrls.length > 0 || isLongText
 
-  pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: false })
+  if (shouldPlaceholder) {
+    sendOneBotReply(oneBotEvent.user_id, '收到，思考中 ⏳')
+      .then(() => {
+        pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: true })
+        console.log('[qq->qq] placeholder sent')
+      })
+      .catch((err) => {
+        console.log('[qq->qq] placeholder failed:', err.message)
+      })
+  } else {
+    pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: false })
+  }
 
   let attachments = []
   if (imageUrls.length) {
