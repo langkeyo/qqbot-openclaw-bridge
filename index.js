@@ -135,8 +135,10 @@ function onebotGetImage(file) {
             if (info.url || info.file || info.path || info.base64) {
               return resolve(info)
             }
+            console.log('[image] get_image raw:', body)
             return reject(new Error('get_image missing url'))
           } catch (err) {
+            console.log('[image] get_image parse failed:', body)
             reject(err)
           }
         })
