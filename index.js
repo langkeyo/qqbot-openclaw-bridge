@@ -1,4 +1,6 @@
 require('dotenv').config()
+const http = require('http')
+const https = require('https')
 const { createMockAdapter } = require('./adapter/mockAdapter')
 const { createMessageBridge } = require('./bridge/messageBridge.js')
 const { startOneBotHttpServer } = require('./bridge/httpServer.js')
@@ -18,6 +20,99 @@ const knownUsers = new Set()
 const recentEventMap = new Map()
 const pendingPlaceholderMap = new Map()
 let lastActiveUserId = null
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+function fetchBuffer(url) {
+  return new Promise((resolve, reject) => {
+    const lib = url.startsWith('https') ? https : http
+    const req = lib.get(url, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return resolve(fetchBuffer(res.headers.location))
+      }
+      if (res.statusCode !== 200) {
+        return reject(new Error(`http ${res.statusCode}`))
+      }
+      const len = Number(res.headers['content-length'] || 0)
+      if (len && len > MAX_IMAGE_BYTES) {
+        res.resume()
+        return reject(new Error('image too large'))
+      }
+      const chunks = []
+      let total = 0
+      res.on('data', (chunk) => {
+        total += chunk.length
+        if (total > MAX_IMAGE_BYTES) {
+          res.destroy()
+          return reject(new Error('image too large'))
+        }
+        chunks.push(chunk)
+      })
+      res.on('end', () => resolve({
+        buffer: Buffer.concat(chunks),
+        contentType: res.headers['content-type'] || 'image/jpeg'
+      }))
+    })
+    req.on('error', reject)
+    req.setTimeout(10000, () => {
+      req.destroy(new Error('timeout'))
+    })
+  })
+}
+
+function parseCqCodeToSegments(message) {
+  const segments = []
+  message.replace(/\[CQ:([^,\]]+)([^\]]*)\]/g, (_, type, rest) => {
+    const data = Object.fromEntries(
+      String(rest)
+        .split(',')
+        .filter(Boolean)
+        .map((pair) => {
+          const [k, v] = pair.split('=')
+          return [k, v]
+        })
+    )
+    segments.push({ type, data })
+    return ''
+  })
+  return segments
+}
+
+function extractAttachments(rawMessage) {
+  const list = []
+  if (rawMessage == null) return list
+  if (Array.isArray(rawMessage)) {
+    for (const seg of rawMessage) {
+      const type = seg?.type || seg?.kind
+      if (type === 'image') {
+        const url = seg?.data?.url || seg?.data?.file
+        if (typeof url === 'string' && url.startsWith('http')) list.push(url)
+      }
+    }
+  } else if (typeof rawMessage === 'string' && rawMessage.includes('[CQ:')) {
+    const segments = parseCqCodeToSegments(rawMessage)
+    for (const seg of segments) {
+      if (seg.type === 'image') {
+        const url = seg?.data?.url || seg?.data?.file
+        if (typeof url === 'string' && url.startsWith('http')) list.push(url)
+      }
+    }
+  }
+  return list
+}
+
+async function buildImageAttachments(urls) {
+  const results = []
+  for (const url of urls) {
+    try {
+      const { buffer, contentType } = await fetchBuffer(url)
+      results.push({ mimeType: contentType, content: buffer.toString('base64') })
+    } catch (err) {
+      console.log('[image] download failed:', url, err.message)
+    }
+  }
+  return results
+}
 
 async function handleOneBotEvent(oneBotEvent) {
   console.log('[OneBot Event]', oneBotEvent)
@@ -45,9 +140,9 @@ async function handleOneBotEvent(oneBotEvent) {
     }
   }
 
-  const plainText = parseRawMessageToText(
-    oneBotEvent.raw_message ?? oneBotEvent.message
-  )
+  const rawMessage = oneBotEvent.raw_message ?? oneBotEvent.message
+  const plainText = parseRawMessageToText(rawMessage)
+  const imageUrls = extractAttachments(rawMessage)
   const isMessageValid = checkMessageValid(plainText)
 
   if (!isMessageValid) {
@@ -76,7 +171,12 @@ async function handleOneBotEvent(oneBotEvent) {
 
   pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: false })
 
-  askGateway(outgoingText, { userId: oneBotEvent.user_id, isFirstSeen })
+  let attachments = []
+  if (imageUrls.length) {
+    attachments = await buildImageAttachments(imageUrls)
+  }
+
+  askGateway(outgoingText, { userId: oneBotEvent.user_id, isFirstSeen }, attachments)
 }
 
 function checkMessageValid(message) {

@@ -201,22 +201,26 @@ function sendAgentWait(ws, runId) {
   )
 }
 
-function askGateway(messageText, context) {
+function askGateway(messageText, context, attachments) {
   const requestId = 'agent-' + agentSeq++
   pendingMap.set(requestId, {
     ...context,
     userId: context.userId ?? `tmpId${agentSeq}`
   })
+  const params = {
+    message: messageText,
+    sessionKey: 'agent:main:main',
+    idempotencyKey: requestId
+  }
+  if (attachments && attachments.length) {
+    params.attachments = attachments
+  }
   safeSend(
     JSON.stringify({
       type: 'req',
       id: requestId,
       method: 'agent',
-      params: {
-        message: messageText,
-        sessionKey: 'agent:main:main',
-        idempotencyKey: requestId
-      }
+      params
     })
   )
 }

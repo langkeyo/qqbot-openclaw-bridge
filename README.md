@@ -63,7 +63,8 @@ pnpm dev
 - share / contact / location
 - reply / @ / forward
 
-> 不认识的类型会显示为 [type] 占位。
+图片会尝试下载并作为附件发给 OpenClaw（默认上限 5MB）。
+不认识的类型会显示为 [type] 占位。
 
 ## 一键启动（WSL 可选）
 
