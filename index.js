@@ -81,9 +81,11 @@ function parseCqCodeToSegments(message) {
 function extractAttachments(rawMessage) {
   const list = []
   if (rawMessage == null) return list
+  const decodeHtml = (val) =>
+    typeof val === 'string' ? val.replace(/&amp;/g, '&') : val
   const pushImage = (data = {}) => {
-    const url = data.url
-    const file = data.file
+    const url = decodeHtml(data.url)
+    const file = decodeHtml(data.file)
     if (typeof url === 'string' || typeof file === 'string') {
       list.push({ url, file })
     }
@@ -129,9 +131,11 @@ function onebotGetImage(file) {
           }
           try {
             const data = JSON.parse(body)
-            const url = data?.data?.url
-            if (!url) return reject(new Error('get_image missing url'))
-            resolve(url)
+            const info = data?.data || {}
+            if (info.url || info.file || info.path || info.base64) {
+              return resolve(info)
+            }
+            return reject(new Error('get_image missing url'))
           } catch (err) {
             reject(err)
           }
@@ -148,14 +152,32 @@ async function buildImageAttachments(list) {
   const results = []
   for (const item of list) {
     const urlCandidate = item?.url && String(item.url).startsWith('http') ? item.url : null
-    let url = urlCandidate
-    if (!url && item?.file) {
+    let info = null
+    if (!urlCandidate && item?.file) {
       try {
-        url = await onebotGetImage(item.file)
+        info = await onebotGetImage(item.file)
       } catch (err) {
         console.log('[image] get_image failed:', err.message)
       }
     }
+
+    const url = urlCandidate || info?.url
+    const filePath = info?.file || info?.path
+    if (info?.base64) {
+      results.push({ mimeType: info.mimeType || 'image/jpeg', content: info.base64 })
+      continue
+    }
+
+    if (filePath && fs.existsSync(filePath)) {
+      try {
+        const buffer = fs.readFileSync(filePath)
+        results.push({ mimeType: 'image/jpeg', content: buffer.toString('base64') })
+        continue
+      } catch (err) {
+        console.log('[image] read file failed:', err.message)
+      }
+    }
+
     if (!url) continue
     try {
       const { buffer, contentType } = await fetchBuffer(url)
