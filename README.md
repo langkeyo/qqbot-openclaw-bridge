@@ -64,6 +64,7 @@ pnpm dev
 - reply / @ / forward
 
 图片会尝试下载并作为附件发给 OpenClaw（默认上限 5MB）。
+若 URL 下载失败，会回退到 OneBot `get_image` 取真实地址再下载。
 不认识的类型会显示为 [type] 占位。
 
 ## 一键启动（WSL 可选）

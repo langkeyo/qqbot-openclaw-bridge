@@ -81,29 +81,82 @@ function parseCqCodeToSegments(message) {
 function extractAttachments(rawMessage) {
   const list = []
   if (rawMessage == null) return list
+  const pushImage = (data = {}) => {
+    const url = data.url
+    const file = data.file
+    if (typeof url === 'string' || typeof file === 'string') {
+      list.push({ url, file })
+    }
+  }
   if (Array.isArray(rawMessage)) {
     for (const seg of rawMessage) {
       const type = seg?.type || seg?.kind
       if (type === 'image') {
-        const url = seg?.data?.url || seg?.data?.file
-        if (typeof url === 'string' && url.startsWith('http')) list.push(url)
+        pushImage(seg?.data)
       }
     }
   } else if (typeof rawMessage === 'string' && rawMessage.includes('[CQ:')) {
     const segments = parseCqCodeToSegments(rawMessage)
     for (const seg of segments) {
       if (seg.type === 'image') {
-        const url = seg?.data?.url || seg?.data?.file
-        if (typeof url === 'string' && url.startsWith('http')) list.push(url)
+        pushImage(seg?.data)
       }
     }
   }
   return list
 }
 
-async function buildImageAttachments(urls) {
+function onebotGetImage(file) {
+  const payload = JSON.stringify({ file })
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: 5700,
+        path: '/get_image',
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(payload)
+        }
+      },
+      (res) => {
+        let body = ''
+        res.on('data', (chunk) => (body += chunk))
+        res.on('end', () => {
+          if (!res.statusCode.toString().startsWith('2')) {
+            return reject(new Error(`get_image http ${res.statusCode}`))
+          }
+          try {
+            const data = JSON.parse(body)
+            const url = data?.data?.url
+            if (!url) return reject(new Error('get_image missing url'))
+            resolve(url)
+          } catch (err) {
+            reject(err)
+          }
+        })
+      }
+    )
+    req.on('error', reject)
+    req.write(payload)
+    req.end()
+  })
+}
+
+async function buildImageAttachments(list) {
   const results = []
-  for (const url of urls) {
+  for (const item of list) {
+    const urlCandidate = item?.url && String(item.url).startsWith('http') ? item.url : null
+    let url = urlCandidate
+    if (!url && item?.file) {
+      try {
+        url = await onebotGetImage(item.file)
+      } catch (err) {
+        console.log('[image] get_image failed:', err.message)
+      }
+    }
+    if (!url) continue
     try {
       const { buffer, contentType } = await fetchBuffer(url)
       results.push({ mimeType: contentType, content: buffer.toString('base64') })
