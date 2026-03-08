@@ -1,3 +1,4 @@
+require('dotenv').config()
 const { createMockAdapter } = require('./adapter/mockAdapter')
 const { createMessageBridge } = require('./bridge/messageBridge.js')
 const { startOneBotHttpServer } = require('./bridge/httpServer.js')
