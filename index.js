@@ -11,9 +11,13 @@ const { botConfig } = require('./config/botConfig.js')
 const { REPLY_MAP } = require('./config/replyMap.js')
 const { UN_SUPPORT_MSG, FIRST_SEEN_MSG } = require('./config/replies.js')
 
+const fs = require('fs')
+const path = require('path')
+
 const knownUsers = new Set()
 const recentEventMap = new Map()
 const pendingPlaceholderMap = new Map()
+let lastActiveUserId = null
 
 async function handleOneBotEvent(oneBotEvent) {
   console.log('[OneBot Event]', oneBotEvent)
@@ -24,6 +28,8 @@ async function handleOneBotEvent(oneBotEvent) {
   ) {
     return
   }
+
+  lastActiveUserId = oneBotEvent.user_id
 
   if (oneBotEvent.message_id) {
     const dedupeKey = `mid:${oneBotEvent.message_id}`
@@ -196,8 +202,48 @@ function segmentToText(seg) {
   return `[${type}]`
 }
 
+function setupHeartbeatInbox() {
+  const inboxDir = path.join(__dirname, '.inbox')
+  const inboxFile = path.join(inboxDir, 'heartbeat.txt')
+  if (!fs.existsSync(inboxDir)) fs.mkdirSync(inboxDir, { recursive: true })
+  if (!fs.existsSync(inboxFile)) fs.writeFileSync(inboxFile, '')
+
+  let lastSize = fs.statSync(inboxFile).size
+  fs.watchFile(inboxFile, { interval: 1000 }, () => {
+    try {
+      const stat = fs.statSync(inboxFile)
+      if (stat.size <= lastSize) return
+      const stream = fs.createReadStream(inboxFile, {
+        start: lastSize,
+        end: stat.size
+      })
+      let data = ''
+      stream.on('data', (chunk) => (data += chunk.toString()))
+      stream.on('end', async () => {
+        lastSize = stat.size
+        const lines = data.split(/\r?\n/).filter(Boolean)
+        for (const line of lines) {
+          if (!lastActiveUserId) {
+            console.log('[heartbeat] no lastActiveUserId, skip')
+            continue
+          }
+          try {
+            await sendOneBotReply(lastActiveUserId, line)
+            console.log('[heartbeat->qq] sent:', line)
+          } catch (err) {
+            console.log('[heartbeat->qq] failed:', err.message)
+          }
+        }
+      })
+    } catch (err) {
+      console.log('[heartbeat] inbox watch error:', err.message)
+    }
+  })
+}
+
 function main() {
   console.log('[Bot] starting mock runtime...')
+  setupHeartbeatInbox()
   startOneBotHttpServer(5701, handleOneBotEvent)
   const adapter = createMockAdapter()
   createMessageBridge(adapter, botConfig, handleOneBotEvent)
