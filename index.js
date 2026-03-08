@@ -87,7 +87,10 @@ function extractAttachments(rawMessage) {
     const url = decodeHtml(data.url)
     const file = decodeHtml(data.file)
     if (typeof url === 'string' || typeof file === 'string') {
-      list.push({ url, file })
+      const fileId = typeof file === 'string'
+        ? new URL(file, 'http://x.local').searchParams.get('fileid')
+        : null
+      list.push({ url, file, fileId })
     }
   }
   if (Array.isArray(rawMessage)) {
@@ -155,7 +158,17 @@ async function buildImageAttachments(list) {
   for (const item of list) {
     const urlCandidate = item?.url && String(item.url).startsWith('http') ? item.url : null
     let info = null
-    if (!urlCandidate && item?.file) {
+
+    const fileId = item?.fileId
+    if (fileId) {
+      try {
+        info = await onebotGetImage(fileId)
+      } catch (err) {
+        console.log('[image] get_image(fileId) failed:', err.message)
+      }
+    }
+
+    if (!info && !urlCandidate && item?.file) {
       try {
         info = await onebotGetImage(item.file)
       } catch (err) {
