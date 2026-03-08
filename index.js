@@ -57,6 +57,11 @@ async function handleOneBotEvent(oneBotEvent) {
     `[qq->gateway] userId=${oneBotEvent.user_id} text=${outgoingText}`
   )
 
+  // 先发占位提示，降低等待感
+  sendOneBotReply(oneBotEvent.user_id, '收到，思考中 ⏳').catch((err) => {
+    console.log('[qq->qq] placeholder failed:', err.message)
+  })
+
   askGateway(outgoingText, { userId: oneBotEvent.user_id, isFirstSeen })
 }
 
