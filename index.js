@@ -236,6 +236,17 @@ async function handleOneBotEvent(oneBotEvent) {
     `[qq->gateway] userId=${oneBotEvent.user_id} text=${outgoingText}`
   )
 
+  let attachments = []
+  if (imageUrls.length) {
+    attachments = await buildImageAttachments(imageUrls)
+  }
+
+  const pureImageText = outgoingText.replace(/\[图片[^\]]*\]/g, '').trim()
+  if (imageUrls.length > 0 && attachments.length === 0 && !pureImageText) {
+    console.log('[qq->gateway] image only but no attachments, skip reply')
+    return
+  }
+
   const isLongText = outgoingText.length >= 120
   const shouldPlaceholder = imageUrls.length > 0 || isLongText
 
@@ -250,11 +261,6 @@ async function handleOneBotEvent(oneBotEvent) {
       })
   } else {
     pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: false })
-  }
-
-  let attachments = []
-  if (imageUrls.length) {
-    attachments = await buildImageAttachments(imageUrls)
   }
 
   askGateway(outgoingText, { userId: oneBotEvent.user_id, isFirstSeen }, attachments)
