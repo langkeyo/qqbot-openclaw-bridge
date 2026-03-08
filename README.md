@@ -77,6 +77,16 @@ wsl -d Ubuntu -- /home/langkeyo/automation/run-qqbot-stack.sh
 - /tmp/sign.log
 - /tmp/qqbot.log
 
+## 心跳消息转发到 QQ（可选）
+
+如果你希望把 OpenClaw 的心跳问候转到 QQ：
+
+- heartbeat 只需要写入文件（每行一条）：
+  `D:\openclaw\workspace\qqbot\.inbox\heartbeat.txt`
+- qqbot 会监听这个文件并转发到最近活跃的 QQ 用户
+
+> 记得先发一条 QQ 消息让系统记住你的 user_id。
+
 ## 目录说明（精简）
 
 ```
