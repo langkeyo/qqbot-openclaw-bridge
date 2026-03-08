@@ -58,22 +58,17 @@ async function handleOneBotEvent(oneBotEvent) {
     `[qq->gateway] userId=${oneBotEvent.user_id} text=${outgoingText}`
   )
 
-  // 延迟占位：如果回复很快就不发，避免刷屏
-  const placeholderTimer = setTimeout(() => {
-    sendOneBotReply(oneBotEvent.user_id, '收到，思考中 ⏳')
-      .then(() => {
-        pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: true })
-        console.log('[qq->qq] placeholder sent')
-      })
-      .catch((err) => {
-        console.log('[qq->qq] placeholder failed:', err.message)
-      })
-  }, 600)
+  // 固定前置提示：先发“思考中”，再发最终回复
+  sendOneBotReply(oneBotEvent.user_id, '收到，思考中 ⏳')
+    .then(() => {
+      pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: true })
+      console.log('[qq->qq] placeholder sent')
+    })
+    .catch((err) => {
+      console.log('[qq->qq] placeholder failed:', err.message)
+    })
 
-  pendingPlaceholderMap.set(oneBotEvent.user_id, {
-    timer: placeholderTimer,
-    sent: false
-  })
+  pendingPlaceholderMap.set(oneBotEvent.user_id, { sent: false })
 
   askGateway(outgoingText, { userId: oneBotEvent.user_id, isFirstSeen })
 }
@@ -209,10 +204,6 @@ function main() {
   createGatewayClient({
     onReply: async ({ userId, replyText }) => {
       console.log(`[gateway->qq] userId=${userId} replyText=${replyText}`)
-      const pending = pendingPlaceholderMap.get(userId)
-      if (pending?.timer) {
-        clearTimeout(pending.timer)
-      }
       pendingPlaceholderMap.delete(userId)
       try {
         await sendOneBotReply(userId, replyText || UN_SUPPORT_MSG)
